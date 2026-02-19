@@ -1,5 +1,5 @@
 import SwiftUI
-
+import Photos
 struct VideoTimelineView: View {
     let groups: [VideoGroup]
 
@@ -24,6 +24,11 @@ struct VideoTimelineView: View {
                                         Text(video.formattedDuration)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
+                                        if let location = video.asset.location {
+                                            Text("\(String(format: "%.4f", location.coordinate.latitude)), \(String(format: "%.4f", location.coordinate.longitude))")
+                                                .font(.caption2)
+                                                .foregroundStyle(.tertiary)
+                                        }
                                     }
                                 }
                                 .padding(.vertical, 4)

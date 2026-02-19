@@ -201,12 +201,13 @@ struct GroupPlaybackView: View {
             if let playerItem = await loadPlayerItem(for: video.asset) {
                 let player = AVPlayer(playerItem: playerItem)
                 player.actionAtItemEnd = .pause
+                player.automaticallyWaitsToMinimizeStalling = false
                 loaded.append((video: video, player: player, offset: offset, loadedRanges: []))
             }
         }
 
         players = loaded
-        seekAll(to: 0)
+        await seekAllAsync(to: 0)
     }
 
     nonisolated private func loadPlayerItem(for asset: PHAsset) async -> AVPlayerItem? {
@@ -234,17 +235,29 @@ struct GroupPlaybackView: View {
 
     private func playAll() {
         isPlaying = true
-        playbackStartDate = Date()
-        playbackStartTime = currentTime
 
+        // Seek all players to their correct positions first
         for entry in players {
             let playerTime = currentTime - entry.offset
             if playerTime >= 0 && playerTime < entry.video.duration {
                 entry.player.seek(to: CMTime(seconds: playerTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-                entry.player.play()
             }
         }
 
+        // Start all players synchronized using a shared host time
+        let hostTime = CMClockGetTime(CMClockGetHostTimeClock())
+        let syncTime = CMTimeAdd(hostTime, CMTime(seconds: 0.1, preferredTimescale: 600))
+
+        for entry in players {
+            let playerTime = currentTime - entry.offset
+            if playerTime >= 0 && playerTime < entry.video.duration {
+                let cmPlayerTime = CMTime(seconds: playerTime, preferredTimescale: 600)
+                entry.player.setRate(1.0, time: cmPlayerTime, atHostTime: syncTime)
+            }
+        }
+
+        playbackStartDate = Date().addingTimeInterval(0.1)
+        playbackStartTime = currentTime
         startDisplayLink()
     }
 
@@ -273,6 +286,20 @@ struct GroupPlaybackView: View {
         updateLoadedRanges()
     }
 
+    private func seekAllAsync(to time: TimeInterval) async {
+        currentTime = time
+
+        await withTaskGroup(of: Void.self) { group in
+            for entry in players {
+                let playerTime = time - entry.offset
+                let cmTime = CMTime(seconds: max(0, min(playerTime, entry.video.duration)), preferredTimescale: 600)
+                group.addTask {
+                    await entry.player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+                }
+            }
+        }
+    }
+
     private func startDisplayLink() {
         stopDisplayLink()
         let target = DisplayLinkTarget { [self] in
@@ -285,8 +312,10 @@ struct GroupPlaybackView: View {
                 let playerTime = time - entry.offset
                 if playerTime >= 0 && playerTime < entry.video.duration {
                     if entry.player.rate == 0 {
-                        entry.player.seek(to: CMTime(seconds: playerTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-                        entry.player.play()
+                        // Sync new players to the shared timeline
+                        let hostTime = CMClockGetTime(CMClockGetHostTimeClock())
+                        let cmPlayerTime = CMTime(seconds: playerTime, preferredTimescale: 600)
+                        entry.player.setRate(1.0, time: cmPlayerTime, atHostTime: hostTime)
                     }
                 } else {
                     if entry.player.rate != 0 { entry.player.pause() }

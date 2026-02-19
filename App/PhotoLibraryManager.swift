@@ -29,7 +29,7 @@ final class PhotoLibraryManager {
         result.enumerateObjects { asset, _, _ in
             allItems.append(VideoItem(asset: asset))
         }
-        videoGroups = groupOverlapping(deduplicate(allItems))
+        videoGroups = groupOverlapping(deduplicate(allItems)).reversed()
     }
 
     /// Removes duplicate videos that share the same creation date and duration,
@@ -62,29 +62,17 @@ final class PhotoLibraryManager {
                 currentVideos.append(item)
                 groupEnd = max(groupEnd, end)
             } else {
-                let filtered = deduplicateByLocation(currentVideos)
-                if filtered.count > 1 {
-                    groups.append(VideoGroup(id: UUID(), videos: filtered))
+                if currentVideos.count > 1 {
+                    groups.append(VideoGroup(id: UUID(), videos: currentVideos))
                 }
                 currentVideos = [item]
                 groupEnd = end
             }
         }
-        let filtered = deduplicateByLocation(currentVideos)
-        if filtered.count > 1 {
-            groups.append(VideoGroup(id: UUID(), videos: filtered))
+        if currentVideos.count > 1 {
+            groups.append(VideoGroup(id: UUID(), videos: currentVideos))
         }
 
         return groups
-    }
-
-    /// Keeps only one video per unique location within a group.
-    private func deduplicateByLocation(_ items: [VideoItem]) -> [VideoItem] {
-        var seen = Set<String>()
-        return items.filter { item in
-            guard let location = item.asset.location else { return true }
-            let key = "\(location.coordinate.latitude)_\(location.coordinate.longitude)"
-            return seen.insert(key).inserted
-        }
     }
 }
