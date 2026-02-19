@@ -72,6 +72,7 @@ struct GroupPlaybackView: View {
                         let index = row * columns + col
                         if index < count {
                             VideoPlayerCell(player: active[index].player)
+                                .id(active[index].video.id)
                                 .frame(
                                     width: size.width / CGFloat(columns),
                                     height: size.height / CGFloat(rows)
